@@ -21,7 +21,7 @@ Setup, architecture, and local verification for contributors. For a product over
 - Engagement: each student can read/write only their own follows and event saves. Writes are optimistic, roll back on failure, and serialize per item.
 - Profile: students can read their own profile and update only editable profile columns. Auth identity is provisioned on the server.
 - AskWes: authenticated campus readership, database-assigned authorship, student-authored questions and answers, author-only deletion. No public profile or email lookup. List/detail requests show up to 100 records; title search queries the server and returns up to 100 matches. Voting, attachments, notifications, and moderation tooling are not implemented.
-- Dining: authenticated read-only schedules for Usdan Marketplace, Summerfields, and Usdan Café. Initial regular semester hours were checked against [Wesleyan's official hours](https://www.wesleyan.edu/dining/Hours%20of%20Operation.html) and [location information](https://www.wesleyan.edu/dining/placestoeat.html) on November 7, 2026. The app calculates **scheduled** open status in Eastern Time, including overnight service. This is not a real-time availability feed. Break exceptions must be checked on the official site. Schedules expire November 20, 2026; after expiry the app asks users to check official hours. A trusted maintainer must reverify schedules and advance validity dates. No fabricated ratings or occupancy.
+- Dining: authenticated read-only schedules for Usdan Marketplace, Summerfields, and Usdan Café. Initial regular semester hours were checked against [Wesleyan's official hours](https://www.wesleyan.edu/dining/Hours%20of%20Operation.html) and [location information](https://www.wesleyan.edu/dining/placestoeat.html) on November 7, 2026. The app calculates **scheduled** open status in Eastern Time, including overnight service. This is not a real-time availability feed. Break exceptions must be checked on the official site. Schedules expire November 20, 2026; after expiry the app asks users to check official hours. A trusted maintainer must reverify schedules and advance validity dates. No fabricated ratings, stock food photos, or occupancy.
 
 ## Checks
 
@@ -31,7 +31,16 @@ Build with local simulator signing (required for live Keychain/PKCE login checks
 xcodebuild -project MyWes/MyWes.xcodeproj -scheme MyWes -sdk iphonesimulator -configuration Debug -derivedDataPath /tmp/MyWesMVPDerivedData CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES build
 ```
 
-Dining shows native daily menus. The app downloads each location's public Bon Appétit page (`https://wesleyan.cafebonappetit.com/cafe/<menu_slug>/<YYYY-MM-DD>/`) and parses the `Bamco.menu_items` and `Bamco.dayparts` data embedded in it (`Models/DiningMenu.swift`, `Services/DiningMenuService.swift`). Menus are cached for 30 minutes per location and day. The official page stays one tap away as a fallback. Reviews are not implemented.
+Dining shows native daily menus. The app downloads each location's public Bon Appétit page (`https://wesleyan.cafebonappetit.com/cafe/<menu_slug>/<YYYY-MM-DD>/`) and parses the `Bamco.menu_items` and `Bamco.dayparts` data embedded in it (`Models/DiningMenu.swift`, `Services/DiningMenuService.swift`). Menus are cached for 30 minutes per location and day. The official page stays one tap away as a fallback.
+
+Students can rate dishes (1–5 stars) and add one photo per dish on the day it's served (`Models/DishFeedback.swift`, `Services/DishStore.swift`, `202612290001_dish_ratings_photos.sql`). Bon Appétit gives the same dish different ids on different days, so ratings follow the location plus a normalized dish name (`DishKey`). `dish_summaries` returns averages and the caller's own stars; nobody can read another student's rating. Photos live in the private `dish-photos` bucket and are resized with metadata removed before upload. A reported photo disappears for the reporter at once and for everyone after three reports. To review hidden photos, look for `hidden = true` in `dish_photos`, then set it to false or delete the row and its file. Dishes without a photo show an emoji drawing, never a stock picture. Until the migration is applied, menus work normally with no rating controls.
+
+Dish ratings, keys, and drawings (pass saved Bon Appétit HTML files to also check real dish names):
+
+```sh
+swiftc -module-cache-path /tmp/mywes-swift-module-cache MyWes/MyWes/Models/CampusContent.swift MyWes/MyWes/Models/DiningMenu.swift MyWes/MyWes/Models/DiningSpecials.swift MyWes/MyWes/Models/DishFeedback.swift Tests/DishFeedbackTests.swift -o /tmp/mywes-dish-tests
+/tmp/mywes-dish-tests
+```
 
 Independent locations (`operator = 'independent'`) are not run by Bon Appétit, so no structured menus exist for them. WesWings and Red & Black Café post daily specials as photos on weswings.com. The app reads that site's public WordPress posts API (`Models/DiningSpecials.swift`) and shows each recent post's title, time and photo, labeled as posted photos and never as parsed menu items. Every other independent location shows "Menu data isn't available in MyWes", plus `menu_url` when an official page exists. Locations with no verifiable hours have `hours_published = false`, and the app never claims they are open or closed.
 
