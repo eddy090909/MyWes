@@ -37,6 +37,7 @@ final class AppSession {
     var isCompletingOnboarding = false
 
     let community: CommunityStore
+    let dishes: DishStore
     var profileName = ""
     var isSavingProfile = false
     private var pendingFollows: Set<UUID> = []
@@ -62,12 +63,14 @@ final class AppSession {
             engagementService = EngagementService(client: client)
             catalog = CampusCatalog(client: client)
             community = CommunityStore(client: client)
+            dishes = DishStore(client: client)
         } else {
             authService = nil
             profileService = nil
             engagementService = nil
             catalog = CampusCatalog(client: nil)
             community = CommunityStore(client: nil)
+            dishes = DishStore(client: nil)
         }
     }
 
@@ -449,6 +452,7 @@ final class AppSession {
         authGeneration += 1
         catalog.reset()
         community.reset()
+        dishes.reset()
         profileName = ""
         pendingFollows = []
         pendingSaves = []
