@@ -324,6 +324,7 @@ struct DiningMenuView: View {
     @State private var diet: DiningDiet?
     @State private var searchText = ""
     @State private var expandedStations: Set<String> = []
+    @State private var selectedStationID: String?
     @State private var loading = false
     @State private var error: String?
     @State private var selectedItem: DiningMenuItem?
@@ -350,13 +351,16 @@ struct DiningMenuView: View {
     private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isFiltering: Bool { diet != nil || !query.isEmpty }
 
+    private var summaries: [String: DishSummary] { session.dishes.summaries(at: venueID) }
+    private var dishKeys: [String] { meals.flatMap(\.stations).flatMap(\.items).map(\.dishKey) }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16, pinnedViews: []) {
                 header
                 dayPicker
                 if meals.count > 1 { mealPicker }
-                dietPicker
+                if let diet { activeDiet(diet) }
                 content
                 footer
             }
@@ -366,9 +370,16 @@ struct DiningMenuView: View {
         .navigationTitle(venue?.name ?? "Menu")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search this menu")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { dietMenu } }
         .task(id: dateKey) { await load(force: false) }
-        .refreshable { await load(force: true) }
-        .sheet(item: $selectedItem) { item in DiningItemDetail(item: item) }
+        .task(id: dishKeys) { await session.dishes.load(location: venueID, keys: dishKeys) }
+        .refreshable {
+            await load(force: true)
+            await session.dishes.load(location: venueID, keys: dishKeys)
+        }
+        .sheet(item: $selectedItem) { item in
+            DiningItemDetail(item: item, locationID: venueID, canContribute: dayOffset == 0)
+        }
         .sheet(isPresented: $showingOfficialPage) {
             if let url = officialURL { OfficialDiningMenu(url: url).ignoresSafeArea() }
         }
@@ -443,6 +454,7 @@ struct DiningMenuView: View {
                         guard dayOffset != offset else { return }
                         dayOffset = offset
                         selectedMealID = nil
+                        selectedStationID = nil
                         expandedStations = []
                     } label: {
                         VStack(spacing: 2) {
@@ -463,40 +475,76 @@ struct DiningMenuView: View {
                 }
             }
         }
+        .scrollClipDisabled()
     }
 
     private var mealPicker: some View {
         Picker("Meal", selection: Binding(
             get: { selectedMeal?.id ?? "" },
-            set: { selectedMealID = $0; expandedStations = [] }
+            set: { selectedMealID = $0; selectedStationID = nil; expandedStations = [] }
         )) {
             ForEach(meals) { meal in Text(meal.name).tag(meal.id) }
         }
         .pickerStyle(.segmented)
     }
 
-    private var dietPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                dietChip(nil, title: "Everything")
-                ForEach(DiningDiet.allCases) { option in dietChip(option, title: option.label) }
+    private var dietMenu: some View {
+        Menu {
+            Picker("Dietary filter", selection: $diet) {
+                Text("Everything").tag(DiningDiet?.none)
+                ForEach(DiningDiet.allCases) { option in Text(option.label).tag(DiningDiet?.some(option)) }
             }
+        } label: {
+            Label("Dietary filter", systemImage: diet == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
+        .tint(Theme.cardinal)
+        .accessibilityValue(diet?.label ?? "Everything")
     }
 
-    private func dietChip(_ option: DiningDiet?, title: String) -> some View {
-        let selected = diet == option
-        return Button { diet = option } label: {
-            Text(title)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(selected ? .white : Theme.ink)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(selected ? Theme.ink : Theme.background)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(selected ? Theme.ink : Theme.border))
+    private func activeDiet(_ option: DiningDiet) -> some View {
+        Button { diet = nil } label: {
+            HStack(spacing: 6) {
+                Text(option.label)
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+            }
+            .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Theme.ink, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint("Removes this filter")
+    }
+
+    /// Jump straight to one station instead of scrolling past the others.
+    private func stationPicker(_ stations: [DiningStation]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                FilterChip(title: "All", isSelected: selectedStationID == nil) { selectedStationID = nil }
+                ForEach(stations) { station in
+                    FilterChip(title: station.name, isSelected: selectedStationID == station.id) { selectedStationID = station.id }
+                }
+            }
+        }
+        .scrollClipDisabled()
+    }
+
+    private func highlightsSection(_ items: [DiningMenuItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(items.contains { summaries[$0.dishKey]?.averageLabel != nil } ? "Student favorites" : "Today’s highlights")
+                .font(Typography.sectionTitle).foregroundStyle(Theme.ink)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(items) { item in
+                        Button { selectedItem = item } label: {
+                            DishHighlightCard(item: item, summary: summaries[item.dishKey])
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+            .scrollClipDisabled()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -540,7 +588,21 @@ struct DiningMenuView: View {
                      ?? "Nothing is listed for \(meal.name.lowercased()).")
                     .foregroundStyle(Theme.secondaryText)
             }
-            ForEach(stations) { station in stationSection(station) }
+            let mains = stations.filter { !$0.isStaple }
+            let staples = stations.filter(\.isStaple)
+            if isFiltering {
+                ForEach(stations) { station in stationSection(station) }
+            } else {
+                if mains.count > 1 { stationPicker(mains) }
+                if let chosen = mains.first(where: { $0.id == selectedStationID }) {
+                    stationSection(chosen)
+                } else {
+                    let highlights = meal.itemCount > 8 ? meal.highlights(summaries) : []
+                    if highlights.count > 2 { highlightsSection(highlights) }
+                    ForEach(mains) { station in stationSection(station) }
+                    if !staples.isEmpty { staplesSection(staples) }
+                }
+            }
         }
     }
 
@@ -558,12 +620,11 @@ struct DiningMenuView: View {
     }
 
     private func stationSection(_ station: DiningStation) -> some View {
-        let expanded = isFiltering || expandedStations.contains(station.id)
+        let expanded = isFiltering || selectedStationID == station.id || expandedStations.contains(station.id)
+        // Lead with the kitchen's featured dishes; otherwise the first few.
         let featured = station.featuredItems
-        // Show featured items by default; stations with nothing featured
-        // (salad bar, beverages) start collapsed unless they're short.
-        let collapsedItems = featured.isEmpty ? (station.items.count <= 4 ? station.items : []) : featured
-        let visible = expanded ? station.items : collapsedItems
+        let visible = expanded || station.items.count <= 4 ? station.items
+            : featured.isEmpty ? Array(station.items.prefix(4)) : featured
         let hiddenCount = station.items.count - visible.count
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -577,14 +638,44 @@ struct DiningMenuView: View {
                 Text(station.note).font(Typography.caption).foregroundStyle(Theme.secondaryText)
             }
             ForEach(visible) { item in
-                Button { selectedItem = item } label: { DiningItemRow(item: item) }
+                Button { selectedItem = item } label: { DiningItemRow(item: item, summary: summaries[item.dishKey]) }
                     .buttonStyle(.plain)
             }
-            if !isFiltering && (hiddenCount > 0 || expandedStations.contains(station.id)) {
+            if !isFiltering && selectedStationID != station.id && (hiddenCount > 0 || expandedStations.contains(station.id)) {
                 Button(expanded ? "Show fewer" : "Show \(hiddenCount) more") {
                     if expanded { expandedStations.remove(station.id) } else { expandedStations.insert(station.id) }
                 }
                 .font(Typography.label).foregroundStyle(Theme.cardinal)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    /// Condiments, drinks, cereal: over half the menu, so they start collapsed.
+    private func staplesSection(_ stations: [DiningStation]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Always out").font(Typography.sectionTitle).foregroundStyle(Theme.ink).padding(.bottom, 6)
+            ForEach(stations) { station in
+                DisclosureGroup {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if !station.note.isEmpty {
+                            Text(station.note).font(Typography.caption).foregroundStyle(Theme.secondaryText)
+                        }
+                        ForEach(station.items) { item in
+                            Button { selectedItem = item } label: { DiningStapleRow(item: item) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text(station.name).font(Typography.bodyEmphasized).foregroundStyle(Theme.ink)
+                        Spacer()
+                        Text("\(station.items.count)").font(Typography.caption).foregroundStyle(Theme.secondaryText)
+                    }
+                    .padding(.vertical, 6)
+                }
+                .tint(Theme.secondaryText)
+                Divider()
             }
         }
         .padding(.top, 4)
@@ -788,32 +879,40 @@ struct DiningSpecialsView: View {
 
 struct DiningItemRow: View {
     let item: DiningMenuItem
+    let summary: DishSummary?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .center, spacing: 12) {
+            DishPicture(name: item.name, photoPath: summary?.photoPath)
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
                 Text(item.name).font(Typography.bodyEmphasized).foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.leading)
-                if !item.details.isEmpty {
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                HStack(spacing: 8) {
+                    DishRatingLabel(summary: summary)
+                    if let price = item.price {
+                        Text(price).font(Typography.label).foregroundStyle(Theme.ink)
+                    } else if let calories = item.calories {
+                        Text("\(calories) cal").font(Typography.caption).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                if !item.dietary.isEmpty {
+                    DietaryTags(labels: item.dietary)
+                } else if !item.details.isEmpty {
                     Text(item.details.replacingOccurrences(of: "\n", with: " · "))
                         .font(Typography.caption).foregroundStyle(Theme.secondaryText)
-                        .lineLimit(2).multilineTextAlignment(.leading)
+                        .lineLimit(1)
                 }
-                if !item.dietary.isEmpty { DietaryTags(labels: item.dietary) }
             }
-            Spacer(minLength: 8)
-            if let price = item.price {
-                Text(price).font(Typography.label).foregroundStyle(Theme.ink)
-            } else if let calories = item.calories {
-                Text("\(calories) cal").font(Typography.caption).foregroundStyle(Theme.secondaryText)
-            }
+            Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(Theme.border))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.border))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Shows details and nutrition")
+        .accessibilityHint("Shows details and ratings")
     }
 }
 
@@ -845,43 +944,6 @@ struct DietaryTags: View {
         case DiningDiet.withoutGluten.label: Theme.blueAccent
         default: Theme.secondaryText
         }
-    }
-}
-
-struct DiningItemDetail: View {
-    let item: DiningMenuItem
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(item.name).font(.title3.bold())
-                        if !item.details.isEmpty { Text(item.details).font(Typography.body) }
-                        if !item.dietary.isEmpty { DietaryTags(labels: item.dietary) }
-                    }.padding(.vertical, 4)
-                }
-                if !item.nutrients.isEmpty {
-                    Section("Nutrition") {
-                        ForEach(item.nutrients, id: \.label) { nutrient in
-                            LabeledContent(nutrient.label, value: nutrient.amount)
-                        }
-                    }
-                } else if let calories = item.calories {
-                    Section("Nutrition") { LabeledContent("Calories", value: calories) }
-                }
-                Section {
-                    Text("Labels come from Bon Appétit. Recipes and ingredients can change, and food may be prepared alongside allergens. If you have an allergy, confirm with dining staff before eating.")
-                        .font(Typography.caption).foregroundStyle(Theme.secondaryText)
-                }
-            }
-            .navigationTitle("Menu item")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .tint(Theme.cardinal)
-        .presentationDetents([.medium, .large])
     }
 }
 

@@ -16,6 +16,7 @@ enum Theme {
     static let cardinalPressed = Color(red: 0.55, green: 0.16, blue: 0.14)
     static let blueAccent = Color(red: 0.28, green: 0.42, blue: 0.72)
     static let success = Color(red: 0.22, green: 0.55, blue: 0.35)
+    static let star = Color(red: 0.93, green: 0.62, blue: 0.11)
     static let splashDark = Color(red: 0.12, green: 0.11, blue: 0.10)
     static let splashMuted = Color(red: 0.55, green: 0.53, blue: 0.51)
     static let splashTagline = Color(red: 0.70, green: 0.68, blue: 0.66)
