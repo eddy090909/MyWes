@@ -102,6 +102,34 @@ struct DiningVenueCard: View {
     @State private var showingOfficialMenu = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            openable
+            if !compact { hoursAndDetails }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.background)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(Theme.border))
+        .sheet(isPresented: $showingOfficialMenu) {
+            if let url = venue.officialMenuURL { OfficialDiningMenu(url: url).ignoresSafeArea() }
+        }
+    }
+
+    /// The whole card opens the menu. Only "Hours & details" acts on its own,
+    /// and a location with no menu anywhere isn't tappable.
+    @ViewBuilder private var openable: some View {
+        if venue.hasInAppMenu {
+            NavigationLink(value: AppRoute.diningMenu(venue.id)) { summary }
+                .buttonStyle(.plain)
+        } else if venue.officialMenuURL != nil {
+            Button { showingOfficialMenu = true } label: { summary }
+                .buttonStyle(.plain)
+        } else {
+            summary
+        }
+    }
+
+    private var summary: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(venue.name).font(.headline).foregroundStyle(Theme.ink)
@@ -142,78 +170,75 @@ struct DiningVenueCard: View {
 
             menuAccess
 
-            if !compact {
-                Divider().padding(.top, 2)
-                DisclosureGroup(venue.hoursPublished ? "Hours & details" : "Details") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if venue.hoursPublished {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(0..<7, id: \.self) { offset in
-                                    weekRow(offset: offset)
-                                }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private var hoursAndDetails: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            DisclosureGroup(venue.hoursPublished ? "Hours & details" : "Details") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if venue.hoursPublished {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(0..<7, id: \.self) { offset in
+                                weekRow(offset: offset)
                             }
                         }
-                        if !venue.notes.isEmpty {
-                            Text(venue.notes).font(Typography.caption).foregroundStyle(Theme.ink.opacity(0.8))
-                        }
-                        if venue.hoursPublished {
-                            Text("Hours verified \(venue.verifiedOn) · valid through \(venue.validThrough)")
-                                .font(Typography.caption).foregroundStyle(Theme.secondaryText)
-                        }
-                        if let url = URL(string: venue.sourceUrl), url.scheme == "https",
-                           url.host == "www.wesleyan.edu" || url.host == "weswings.com" {
-                            Link(venue.isIndependent ? "Official info" : "Official hours and exceptions", destination: url)
-                                .font(Typography.bodySmall)
-                        }
                     }
-                    .padding(.top, 8)
+                    if !venue.notes.isEmpty {
+                        Text(venue.notes).font(Typography.caption).foregroundStyle(Theme.ink.opacity(0.8))
+                    }
+                    if venue.hoursPublished {
+                        Text("Hours verified \(venue.verifiedOn) · valid through \(venue.validThrough)")
+                            .font(Typography.caption).foregroundStyle(Theme.secondaryText)
+                    }
+                    if let url = URL(string: venue.sourceUrl), url.scheme == "https",
+                       url.host == "www.wesleyan.edu" || url.host == "weswings.com" {
+                        Link(venue.isIndependent ? "Official info" : "Official hours and exceptions", destination: url)
+                            .font(Typography.bodySmall)
+                    }
                 }
-                .font(Typography.label)
-                .tint(Theme.ink)
+                .padding(.top, 8)
             }
+            .font(Typography.label)
+            .tint(Theme.ink)
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        .background(Theme.background)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).stroke(Theme.border))
-        .sheet(isPresented: $showingOfficialMenu) {
-            if let url = venue.officialMenuURL { OfficialDiningMenu(url: url).ignoresSafeArea() }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
+    }
+
+    /// Says what tapping the card opens, or that there's no menu to open.
+    @ViewBuilder private var menuAccess: some View {
+        if venue.menuURLSlug != nil {
+            menuLabel("See today’s menu", systemImage: "fork.knife")
+        } else if venue.specialsFeed != nil {
+            menuLabel("See posted specials", systemImage: "photo.on.rectangle")
+        } else {
+            Label("Menu data isn’t available in MyWes", systemImage: "info.circle")
+                .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
+            if venue.officialMenuURL != nil {
+                menuLabel("View official menu page", systemImage: "safari")
+            }
         }
     }
 
-    /// Full menu, posted specials, or — when MyWes has no menu data — a clear
-    /// notice plus the official menu link when one exists.
-    @ViewBuilder private var menuAccess: some View {
-        if venue.menuURLSlug != nil {
-            NavigationLink(value: AppRoute.diningMenu(venue.id)) {
-                Label("See today’s menu", systemImage: "fork.knife")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(Theme.cardinal)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Theme.savedBannerBackground)
-                    .clipShape(Capsule())
-            }
-        } else if venue.specialsFeed != nil {
-            NavigationLink(value: AppRoute.diningMenu(venue.id)) {
-                Label("See posted specials", systemImage: "photo.on.rectangle")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(Theme.cardinal)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Theme.savedBannerBackground)
-                    .clipShape(Capsule())
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Menu data isn’t available in MyWes", systemImage: "info.circle")
-                    .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
-                if venue.officialMenuURL != nil {
-                    Button("View official menu page") { showingOfficialMenu = true }
-                        .font(.subheadline.bold())
-                        .foregroundStyle(Theme.cardinal)
-                }
-            }
+    private func menuLabel(_ title: String, systemImage: String) -> some View {
+        HStack {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.bold())
+                .foregroundStyle(Theme.cardinal)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Theme.savedBannerBackground)
+                .clipShape(Capsule())
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityHidden(true)
         }
     }
 
