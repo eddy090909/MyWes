@@ -16,6 +16,16 @@ create function auth.uid() returns uuid language sql stable as
 $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth, public to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated;
+-- Minimal stand-in for Supabase Storage so bucket policies can be exercised.
+create schema storage;
+create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text);
+create function storage.foldername(name text) returns text[] language sql immutable as
+$$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon, authenticated;
+grant select, insert, delete on storage.objects to anon, authenticated;
+grant execute on function storage.foldername(text) to anon, authenticated;
 `);
 const migrationDir = new URL('../supabase/migrations/', import.meta.url);
 for (const name of (await readdir(migrationDir)).filter(n => n.endsWith('.sql')).sort()) {
@@ -31,7 +41,7 @@ async function as(user) {
   await db.exec('set role ' + (user ? 'authenticated' : 'anon'));
 }
 await as(null);
-for (const table of ['profiles','organizations','events','org_follows','event_saves','questions','answers','dining_locations']) {
+for (const table of ['profiles','organizations','events','org_follows','event_saves','questions','answers','dining_locations','dish_ratings','dish_photos','dish_photo_reports']) {
   await denied('select * from ' + table);
 }
 await as(a);
@@ -87,6 +97,77 @@ equal((await query('delete from questions where id=$1 returning id',[q.id])).row
 equal((await query('select * from answers where question_id=$1',[q.id])).rows.length,0);
 equal((await query('delete from event_saves where user_id=$1 returning *',[a])).rows.length,1);
 equal((await query('delete from org_follows where user_id=$1 returning *',[a])).rows.length,1);
+// Dish ratings: only averages are shared, each student has one rating per dish.
+const c = 'cccccccc-cccc-cccc-cccc-cccccccccccc', d = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+await db.exec('reset role');
+await query('insert into auth.users values ($1,$2),($3,$4)', [c, 'c@wesleyan.edu', d, 'd@wesleyan.edu']);
+const { rows: [usdan] } = await query("select id from dining_locations where name='Usdan Marketplace'");
+const { rows: [cafe] } = await query("select id from dining_locations where name='Usdan Café'");
+const rate = (stars, key = 'tofu scramble', place = usdan.id) => query('select rate_dish($1,$2,$3)', [place, key, stars]);
+const summaries = async (keys = ['tofu scramble'], place = usdan.id) => (await query('select * from dish_summaries($1,$2)', [place, keys])).rows;
+await as(null);
+await denied('select rate_dish($1,$2,5)', [usdan.id, 'tofu scramble']);
+await denied('select * from dish_summaries($1,$2)', [usdan.id, ['tofu scramble']]);
+await as(a);
+equal(await summaries(), []);
+await rate(5); await rate(4);
+await denied('select * from dish_ratings');
+await denied('insert into dish_ratings(user_id,location_id,dish_key,stars) values ($1,$2,$3,1)', [b, usdan.id, 'tofu scramble']);
+await denied('select rate_dish($1,$2,6)', [usdan.id, 'tofu scramble']);
+await denied('select rate_dish($1,$2,5)', [usdan.id, 'Tofu Scramble!']);
+await as(b);
+await rate(1);
+equal(await summaries(['tofu scramble', 'unrated']), [{ dish_key: 'tofu scramble', average: 2.5, rating_count: 2, my_stars: 1, photo_path: null, photo_count: 0 }]);
+equal(await summaries(['tofu scramble'], cafe.id), []);
+await rate(null);
+equal(await summaries(), [{ dish_key: 'tofu scramble', average: 4, rating_count: 1, my_stars: null, photo_path: null, photo_count: 0 }]);
+// Dish photos: own folder only, private files, one per student per dish.
+const file = (user, n) => `${user}/0000000${n}-0000-0000-0000-000000000000.jpg`;
+const addFile = path => query("insert into storage.objects(bucket_id,name) values ('dish-photos',$1)", [path]);
+const addPhoto = path => query("insert into dish_photos(location_id,dish_key,path) values ($1,'tofu scramble',$2) returning id", [usdan.id, path]);
+const filesSeen = async () => (await query('select name from storage.objects')).rows.length;
+await as(a);
+await addFile(file(a, 1));
+const { rows: [photo] } = await addPhoto(file(a, 1));
+await denied("insert into storage.objects(bucket_id,name) values ('dish-photos',$1)", [file(b, 2)]);
+await denied("insert into dish_photos(location_id,dish_key,path) values ($1,'corn',$2)", [usdan.id, file(b, 2)]);
+await denied("insert into dish_photos(location_id,dish_key,path,user_id) values ($1,'corn',$2,$3)", [usdan.id, file(b, 2), b]);
+await denied("insert into dish_photos(location_id,dish_key,path,hidden) values ($1,'corn',$2,false)", [usdan.id, file(a, 3)]);
+await denied('update dish_photos set hidden=true where id=$1', [photo.id]);
+await assert.rejects(addPhoto(file(a, 4)), e => e.code === '23505'); checks++;
+await as(null);
+equal(await filesSeen(), 0);
+await as(b);
+equal(await filesSeen(), 1);
+equal((await summaries())[0].photo_path, file(a, 1));
+equal((await query('delete from dish_photos where id=$1 returning id', [photo.id])).rows.length, 0);
+equal((await query('delete from storage.objects returning id')).rows.length, 0);
+// Reporting hides a photo for the reporter at once, and for everyone after three reports.
+const report = () => query('insert into dish_photo_reports(photo_id) values ($1)', [photo.id]);
+await denied('insert into dish_photo_reports(photo_id,user_id) values ($1,$2)', [photo.id, c]);
+await report();
+await assert.rejects(report(), e => e.code === '23505'); checks++;
+equal([(await summaries())[0].photo_path, await filesSeen()], [null, 0]);
+equal((await query('select * from dish_photos')).rows.length, 0);
+await as(c);
+equal([(await summaries())[0].photo_count, await filesSeen()], [1, 1]);
+equal((await query('select * from dish_photo_reports')).rows.length, 0);
+await report();
+await as(d);
+await report();
+const e5 = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+await db.exec('reset role');
+await query('insert into auth.users values ($1,$2)', [e5, 'e@wesleyan.edu']);
+await as(e5);
+equal([(await summaries())[0].photo_path, await filesSeen()], [null, 0]);
+await as(a);
+equal((await summaries())[0].photo_path, file(a, 1));
+equal((await query('delete from dish_photos where id=$1 returning id', [photo.id])).rows.length, 1);
+equal((await query('delete from storage.objects returning id')).rows.length, 1);
+// Deleting an account removes its ratings.
+await db.exec('reset role');
+await query('delete from auth.users where id=$1', [e5]);
+await as(e5); await denied('select rate_dish($1,$2,5)', [usdan.id, 'tofu scramble']);
 // Calendar sync: only the service role may run it; it upserts, is idempotent,
 // removes events that left the feed, and never touches hand-entered rows.
 const day = n => new Date(Date.now() + n * 86400000).toISOString();
