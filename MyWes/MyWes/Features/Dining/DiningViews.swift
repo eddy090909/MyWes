@@ -21,8 +21,8 @@ struct DiningView: View {
                 if let error = session.community.diningError {
                     CampusRetry(message: error) { await session.community.refresh(force: true) }
                 }
-                if session.community.isLoading && session.community.dining.isEmpty { ProgressView() }
-                if session.community.dining.isEmpty && !session.community.isLoading && session.community.diningError == nil {
+                if !session.community.hasLoaded && session.community.dining.isEmpty { ProgressView() }
+                if session.community.dining.isEmpty && session.community.hasLoaded && session.community.diningError == nil {
                     Text("No dining schedules have been published yet.")
                 }
                 TimelineView(.periodic(from: .now, by: 60)) { context in

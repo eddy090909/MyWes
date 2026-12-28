@@ -13,7 +13,7 @@ struct ProvisioningFailureView: View {
             AppLogoMark(size: 56, cornerRadius: Theme.logoRadiusMedium)
                 .padding(.bottom, 20)
 
-            Text("Profile unavailable")
+            Text("Couldn’t load MyWes")
                 .font(Typography.headlineLarge)
                 .tracking(-0.4)
                 .foregroundStyle(Theme.ink)

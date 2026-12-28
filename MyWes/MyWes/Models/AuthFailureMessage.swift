@@ -8,6 +8,14 @@ nonisolated enum AuthSetupError: LocalizedError {
     }
 }
 
+nonisolated enum AuthSessionPolicy {
+    /// Whether an auth server response means the saved login is no longer good.
+    /// Timeouts, rate limits, and server trouble say nothing about the login.
+    static func rejectsSession(statusCode: Int) -> Bool {
+        (400..<500).contains(statusCode) && statusCode != 408 && statusCode != 429
+    }
+}
+
 nonisolated enum AuthFailureMessage {
     static func api(message: String, statusCode: Int) -> String {
         let lower = message.lowercased()
