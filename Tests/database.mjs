@@ -45,6 +45,13 @@ equal((await query("select name from dining_locations where menu_slug is not nul
   ['Usdan Marketplace','Summerfields','Usdan Café','Pi² Café','Cardinal Café','Daniel Family Commons']);
 equal((await query("select special_hours->'2026-11-26' as d from dining_locations where name='Usdan Marketplace'")).rows[0].d, []);
 equal((await query("select count(*)::int as n from dining_locations where jsonb_array_length(weekly_hours) <> 7 or valid_through < '2026-12-01'")).rows[0].n, 0);
+// Winter break: only Usdan opens (closed on the holidays); regular hours return 1/18.
+equal((await query("select name from dining_locations where special_hours->'2026-12-28' <> '[]'::jsonb and operator='bon_appetit'")).rows, [{name:'Usdan Marketplace'}]);
+equal((await query("select special_hours->'2026-12-28' a, special_hours->'2026-12-31' b, special_hours->'2027-01-17' c, special_hours->'2027-01-18' d, special_hours->'2026-11-26' e from dining_locations where name='Usdan Marketplace'")).rows[0],
+  {a:[{start:660,end:780},{start:1020,end:1140}], b:[], c:[{start:660,end:780},{start:1020,end:1140}], d:null, e:[]});
+equal((await query("select count(*)::int n from dining_locations where operator='bon_appetit' and valid_through='2027-03-04'")).rows[0].n, 8);
+equal((await query("select name, special_hours->'2026-12-28' h, valid_through::text v from dining_locations where specials_source is not null order by sort_order")).rows,
+  [{name:'WesWings',h:[],v:'2027-01-17'},{name:'Red & Black Café',h:[],v:'2027-01-17'}]);
 await denied("update dining_locations set menu_slug='x' where name='Summerfields'");
 await query("update profiles set full_name='Student A',class_year=2028 where id=$1",[a]);
 equal((await query('select full_name from profiles')).rows[0].full_name, 'Student A');

@@ -78,6 +78,19 @@ enum AuthUserFacingError {
             && nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
     }
 
+    static let connectionMessage =
+        "You’re still signed in, but MyWes couldn’t connect. Check your connection and try again."
+
+    /// True only when the server refused the saved login. Offline and server
+    /// errors return false, so a bad connection never signs a student out.
+    static func rejectsSavedSession(_ error: Error) -> Bool {
+        guard let authError = error as? AuthError else { return false }
+        if case .api(_, _, _, let response) = authError {
+            return AuthSessionPolicy.rejectsSession(statusCode: response.statusCode)
+        }
+        return true
+    }
+
     static func message(for error: Error) -> String {
         if isCancellation(error) {
             return ""

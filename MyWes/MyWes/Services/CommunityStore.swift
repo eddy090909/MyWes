@@ -16,6 +16,7 @@ final class CommunityStore {
     private var isPreview = false
     private var generation = 0
     private var lastRefresh: Date?
+    private var refreshTask: Task<Void, Never>?
     /// True once questions and dining have loaded at least once (or failed).
     private(set) var hasLoaded = false
 
@@ -26,6 +27,7 @@ final class CommunityStore {
         client = nil
         isPreview = true
         reset()
+        hasLoaded = true
     }
     #endif
 
@@ -36,6 +38,8 @@ final class CommunityStore {
 
     func reset() {
         generation += 1
+        refreshTask?.cancel()
+        refreshTask = nil
         questions = []
         dining = []
         questionError = nil
@@ -48,19 +52,32 @@ final class CommunityStore {
     /// Loads questions and dining. Screens call this on appear; repeat calls
     /// within a minute are skipped so switching tabs doesn't reload (and
     /// re-layout) everything. Pull-to-refresh passes `force: true`.
+    ///
+    /// The load runs in its own task: SwiftUI cancels a screen's task when the
+    /// student switches tabs, and a half-finished load must not count as loaded.
+    /// A screen that asks while a load is running waits for that one.
     func refresh(force: Bool = false) async {
-        guard !isLoading, !isPreview else { return }
+        guard !isPreview else { return }
+        if let refreshTask {
+            await refreshTask.value
+            return
+        }
         if !force, let lastRefresh, Date().timeIntervalSince(lastRefresh) < 60,
            questionError == nil, diningError == nil { return }
         isLoading = true
         let token = generation
-        async let q: () = loadQuestions(token: token)
-        async let d: () = loadDining(token: token)
-        _ = await (q, d)
-        guard token == generation else { return }
-        isLoading = false
-        hasLoaded = true
-        lastRefresh = Date()
+        let task = Task {
+            async let q: () = loadQuestions(token: token)
+            async let d: () = loadDining(token: token)
+            _ = await (q, d)
+            guard token == generation else { return }
+            isLoading = false
+            hasLoaded = true
+            lastRefresh = Date()
+            refreshTask = nil
+        }
+        refreshTask = task
+        await task.value
     }
 
     private func loadQuestions(token: Int) async {

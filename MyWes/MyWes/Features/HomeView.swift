@@ -46,6 +46,14 @@ struct HomeView: View {
                         .padding(.top, 14)
                 }
 
+                if let message = session.catalog.refreshError {
+                    Text(message)
+                        .font(Typography.caption)
+                        .foregroundStyle(Theme.cardinal)
+                        .padding(.horizontal, Theme.screenPadding)
+                        .padding(.top, 14)
+                }
+
                 if session.savedEventCount > 0 {
                     NavigationLink(value: AppRoute.savedEvents) {
                         HStack(spacing: 12) {
@@ -179,7 +187,7 @@ struct HomeView: View {
             if let error = session.community.diningError {
                 CampusRetry(message: error) { await session.community.refresh(force: true) }
             } else if session.community.dining.isEmpty {
-                Text(session.community.isLoading ? "Loading dining hours…" : "No dining schedules published yet.")
+                Text(!session.community.hasLoaded ? "Loading dining hours…" : "No dining schedules published yet.")
                     .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
             }
             TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -207,7 +215,7 @@ struct HomeView: View {
             if let error = session.community.questionError {
                 CampusRetry(message: error) { await session.community.refresh(force: true) }
             } else if session.community.questions.isEmpty {
-                Text(session.community.isLoading ? "Loading questions…" : "No questions yet. Ask your campus a question.")
+                Text(!session.community.hasLoaded ? "Loading questions…" : "No questions yet. Ask your campus a question.")
                     .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
             }
             ForEach(session.community.questions.prefix(3)) { question in

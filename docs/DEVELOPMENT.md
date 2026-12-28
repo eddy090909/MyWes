@@ -42,7 +42,9 @@ swiftc -module-cache-path /tmp/mywes-swift-module-cache MyWes/MyWes/Models/Campu
 /tmp/mywes-specials-tests
 ```
 
-Hours live in `dining_locations`. `weekly_hours` holds the regular week; `special_hours` maps campus dates (`"2026-11-26": []`) to replacement hours for breaks and holidays. Each semester, update both and move `valid_through` forward in a new migration. Once `valid_through` passes, the app stops claiming a location is open.
+Hours live in `dining_locations`. `weekly_hours` holds the regular week; `special_hours` maps campus dates (`"2026-11-26": []`) to replacement hours for breaks and holidays. Each semester, update both and move `valid_through` forward in a new migration. Once `valid_through` passes, the app stops claiming a location is open. The current schedule covers winter break 2026–27 and spring hours through March 4, 2027; WesWings and Red & Black Café are confirmed only through January 17, 2027.
+
+`manual_menus` holds hand-entered menus for services Bon Appétit doesn’t publish, such as Summerfields late night. The format is described in `202611180001_manual_menus.sql`.
 
 Menu parser (synthetic page; pass saved Bon Appétit HTML files to also check real pages):
 
