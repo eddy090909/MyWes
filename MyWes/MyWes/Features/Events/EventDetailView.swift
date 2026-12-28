@@ -8,7 +8,6 @@ import SwiftUI
 struct EventDetailView: View {
     let eventID: UUID
     @Environment(AppSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
 
     private var event: Event? {
         session.catalog.event(id: eventID)
@@ -66,6 +65,15 @@ struct EventDetailView: View {
                                 .font(.system(size: 14))
                                 .foregroundStyle(Theme.ink.opacity(0.85))
                                 .lineSpacing(4)
+
+                            if let url = event.sourceURL {
+                                Link(destination: url) {
+                                    Label("Details on the Wesleyan calendar", systemImage: "arrow.up.right.square")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Theme.cardinal)
+                                }
+                                .padding(.top, 16)
+                            }
                         }
                         .padding(.horizontal, 20)
                         .padding(.top, 18)
@@ -73,6 +81,7 @@ struct EventDetailView: View {
                     }
                 }
                 .background(Theme.background.ignoresSafeArea())
+                .ignoresSafeArea(edges: .top)
             } else {
                 CatalogItemStatusView(
                     catalog: session.catalog,
@@ -81,41 +90,33 @@ struct EventDetailView: View {
                 )
             }
         }
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+        // The system back button keeps swipe-to-go-back working.
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     private func header(_ event: Event) -> some View {
-        ZStack(alignment: .topLeading) {
-            eventPlaceholderColor(for: event.category)
-                .frame(height: 180)
-                .overlay(alignment: .bottomLeading) {
-                    Text(event.category)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(.black.opacity(0.4))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(.leading, 16)
-                        .padding(.bottom, 14)
+        let style = EventCategoryStyle(event.category)
+        return LinearGradient(colors: [style.tint.opacity(0.18), style.tint.opacity(0.04)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .frame(height: 230)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: style.symbol)
+                        .font(.system(size: 64, weight: .semibold))
+                        .foregroundStyle(style.tint.opacity(0.18))
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 12)
+                        .accessibilityHidden(true)
                 }
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 34, height: 34)
-                    .background(.white.opacity(0.85))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-            .padding(.top, 16)
-            .padding(.leading, 16)
-        }
+                .overlay(alignment: .bottomLeading) {
+                    HStack(spacing: 10) {
+                        EventDateTile(event: event, size: 52)
+                        EventCategoryTag(category: event.category)
+                    }
+                    .padding(.leading, 20)
+                    .padding(.bottom, 14)
+                }
     }
 
     private func metaRow(systemImage: String, text: String) -> some View {
@@ -134,7 +135,7 @@ struct EventDetailView: View {
         Button {
             session.toggleSaveEvent(eventID)
         } label: {
-            Text(isSaved ? "Saved" : "Save")
+            Label(isSaved ? "Saved" : "Save event", systemImage: isSaved ? "bookmark.fill" : "bookmark")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(isSaved ? Theme.ink : .white)
                 .frame(maxWidth: .infinity)

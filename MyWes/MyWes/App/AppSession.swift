@@ -37,6 +37,7 @@ final class AppSession {
     var isCompletingOnboarding = false
 
     let community: CommunityStore
+    let dishes: DishStore
     var profileName = ""
     var isSavingProfile = false
     private var pendingFollows: Set<UUID> = []
@@ -62,17 +63,21 @@ final class AppSession {
             engagementService = EngagementService(client: client)
             catalog = CampusCatalog(client: client)
             community = CommunityStore(client: client)
+            dishes = DishStore(client: client)
         } else {
             authService = nil
             profileService = nil
             engagementService = nil
             catalog = CampusCatalog(client: nil)
             community = CommunityStore(client: nil)
+            dishes = DishStore(client: nil)
         }
     }
 
     var savedEventCount: Int {
-        savedEventIDs.count
+        // Older saved events aren't loaded, so count what Saved can show.
+        guard catalog.status == .loaded else { return savedEventIDs.count }
+        return catalog.savedEvents(ids: savedEventIDs).count
     }
 
     static func isValidWesleyanEmail(_ raw: String) -> Bool {
@@ -183,8 +188,7 @@ final class AppSession {
             try await completeAuthenticatedSession(session, generation: generation)
         } catch {
             guard generation == authGeneration else { return }
-            signedOut(to: .signIn)
-            authError = AuthUserFacingError.message(for: error)
+            await handleSessionFailure(error, signedOutPhase: .signIn)
         }
     }
 
@@ -328,10 +332,21 @@ final class AppSession {
             try await completeAuthenticatedSession(session, generation: generation)
         } catch {
             guard generation == authGeneration else { return }
-            await authService.signOut()
-            signedOut(to: .splash)
-            authError = AuthUserFacingError.message(for: error)
+            await handleSessionFailure(error, signedOutPhase: .splash)
         }
+    }
+
+    /// Signs out only when the saved login was refused. Otherwise keeps it and
+    /// offers a retry, so opening the app offline doesn't mean logging in again.
+    private func handleSessionFailure(_ error: Error, signedOutPhase: AppPhase) async {
+        guard AuthUserFacingError.rejectsSavedSession(error) else {
+            phase = .provisioningFailure
+            authError = AuthUserFacingError.connectionMessage
+            return
+        }
+        await authService?.signOut()
+        signedOut(to: signedOutPhase)
+        authError = AuthUserFacingError.message(for: error)
     }
 
     private func completeAuthenticatedSession(_ session: Session, generation: Int) async throws {
@@ -437,6 +452,7 @@ final class AppSession {
         authGeneration += 1
         catalog.reset()
         community.reset()
+        dishes.reset()
         profileName = ""
         pendingFollows = []
         pendingSaves = []

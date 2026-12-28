@@ -10,10 +10,19 @@ struct EventsListView: View {
     @State private var selectedCategory = "All"
 
     private var filteredEvents: [Event] {
-        if selectedCategory == "All" {
-            return session.catalog.events
-        }
-        return session.catalog.events.filter { $0.category == selectedCategory }
+        let upcoming = session.catalog.upcomingEvents
+        guard selectedCategory != "All" else { return upcoming }
+        return upcoming.filter { $0.category == selectedCategory }
+    }
+
+    private struct EventDay: Identifiable {
+        let id: Date
+        let events: [Event]
+    }
+
+    private var eventDays: [EventDay] {
+        let byDay = Dictionary(grouping: filteredEvents) { CampusTime.startOfToday(now: $0.startAt) }
+        return byDay.keys.sorted().map { EventDay(id: $0, events: byDay[$0] ?? []) }
     }
 
     var body: some View {
@@ -51,19 +60,26 @@ struct EventsListView: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
 
-            LazyVStack(spacing: 10) {
-                ForEach(filteredEvents) { event in
-                    NavigationLink(value: AppRoute.event(event.id)) {
-                        EventListCard(event: event)
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(eventDays) { day in
+                    Text(CampusTime.dayTitle(day.id))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.top, 8)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(day.events) { event in
+                        NavigationLink(value: AppRoute.event(event.id)) {
+                            EventListCard(event: event)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
 
                 if filteredEvents.isEmpty {
                     EmptyStateText(
                         message: selectedCategory == "All"
-                            ? "No events posted."
-                            : "No events match this filter."
+                            ? "No upcoming events."
+                            : "No upcoming events match this filter."
                     )
                 }
             }

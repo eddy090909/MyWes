@@ -13,7 +13,9 @@ struct HomeView: View {
     }
 
     private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date())
+        var campus = Calendar(identifier: .gregorian)
+        campus.timeZone = CampusTime.timeZone
+        let hour = campus.component(.hour, from: Date())
         switch hour {
         case 5..<12: return "Good morning"
         case 12..<17: return "Good afternoon"
@@ -21,10 +23,16 @@ struct HomeView: View {
         }
     }
 
-    private var savedBannerText: String {
+    private var savedBannerTitle: String {
         let count = session.savedEventCount
-        let noun = count == 1 ? "event" : "events"
-        return "You have \(count) saved \(noun) — tap to view"
+        return "\(count) saved event\(count == 1 ? "" : "s")"
+    }
+
+    private var savedBannerDetail: String {
+        guard let next = session.catalog.upcomingEvents.first(where: { session.isSaved($0.id) }) else {
+            return "View your saved events"
+        }
+        return "Next: \(next.title) · \(next.dateLabel)"
     }
 
     var body: some View {
@@ -38,21 +46,40 @@ struct HomeView: View {
                         .padding(.top, 14)
                 }
 
+                if let message = session.catalog.refreshError {
+                    Text(message)
+                        .font(Typography.caption)
+                        .foregroundStyle(Theme.cardinal)
+                        .padding(.horizontal, Theme.screenPadding)
+                        .padding(.top, 14)
+                }
+
                 if session.savedEventCount > 0 {
                     NavigationLink(value: AppRoute.savedEvents) {
-                        Text(savedBannerText)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.cardinalPressed)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                            .background(Theme.savedBannerBackground)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                        HStack(spacing: 12) {
+                            IconTile(systemImage: "bookmark.fill", size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(savedBannerTitle)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(Theme.ink)
+                                Text(savedBannerDetail)
+                                    .font(Typography.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        .padding(12)
+                        .cardChrome()
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, Theme.screenPadding)
                     .padding(.top, 14)
-                    .accessibilityLabel(savedBannerText)
+                    .accessibilityElement(children: .combine)
                 }
 
                 upcomingEvents
@@ -74,7 +101,7 @@ struct HomeView: View {
         .task { await session.community.refresh() }
         .refreshable {
             await session.catalog.refresh()
-            await session.community.refresh()
+            await session.community.refresh(force: true)
         }
     }
 
@@ -95,10 +122,10 @@ struct HomeView: View {
             Spacer()
 
             NavigationLink(value: AppRoute.search) {
-                Text("Search")
+                Label("Search", systemImage: "magnifyingglass")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.ink.opacity(0.85))
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 14)
                     .frame(height: 36)
                     .background(Theme.background)
                     .clipShape(Capsule())
@@ -113,7 +140,7 @@ struct HomeView: View {
 
     private var upcomingEvents: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Upcoming Events") {
+            SectionHeader(title: "Upcoming events") {
                 NavigationLink(value: AppRoute.events) {
                     SeeAllLink()
                 }
@@ -154,18 +181,27 @@ struct HomeView: View {
 
     private var diningToday: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Dining Today") {
+            SectionHeader(title: "Dining today") {
                 NavigationLink(value: AppRoute.dining) { SeeAllLink() }
             }
             if let error = session.community.diningError {
-                CampusRetry(message: error) { await session.community.refresh() }
+                CampusRetry(message: error) { await session.community.refresh(force: true) }
             } else if session.community.dining.isEmpty {
-                Text(session.community.isLoading ? "Loading dining hours…" : "No dining schedules published yet.")
+                Text(!session.community.hasLoaded ? "Loading dining hours…" : "No dining schedules published yet.")
                     .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
             }
             TimelineView(.periodic(from: .now, by: 60)) { context in
-                ForEach(session.community.dining.prefix(2)) { venue in
-                    DiningVenueCard(venue: venue, date: context.date)
+                let venues = session.community.sortedDining
+                let openFirst = venues.filter { $0.scheduledOpen(at: context.date) == true }
+                    + venues.filter { $0.scheduledOpen(at: context.date) != true }
+                if !openFirst.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(openFirst.prefix(4).enumerated()), id: \.element.id) { index, venue in
+                            if index > 0 { Divider().padding(.leading, 14) }
+                            DiningStatusRow(venue: venue, date: context.date)
+                        }
+                    }
+                    .cardChrome()
                 }
             }
         }.padding(.horizontal, Theme.screenPadding)
@@ -177,9 +213,9 @@ struct HomeView: View {
                 NavigationLink(value: AppRoute.askWes) { SeeAllLink() }
             }
             if let error = session.community.questionError {
-                CampusRetry(message: error) { await session.community.refresh() }
+                CampusRetry(message: error) { await session.community.refresh(force: true) }
             } else if session.community.questions.isEmpty {
-                Text(session.community.isLoading ? "Loading questions…" : "No questions yet. Ask your campus a question.")
+                Text(!session.community.hasLoaded ? "Loading questions…" : "No questions yet. Ask your campus a question.")
                     .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
             }
             ForEach(session.community.questions.prefix(3)) { question in
@@ -201,20 +237,22 @@ struct HomeView: View {
 
     private var followedOrgsContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Events from Organizations You Follow")
+            SectionHeader(title: "From organizations you follow")
                 .padding(.horizontal, Theme.screenPadding)
 
             let updates = session.catalog.upcomingEvents.filter { session.followedOrgIDs.contains($0.orgID) }
             if updates.isEmpty {
-                Text("No upcoming events from followed organizations.")
+                Text(session.followedOrgIDs.isEmpty
+                     ? "Follow organizations in Discover to see their events here."
+                     : "No upcoming events from organizations you follow.")
                     .font(Typography.bodySmall)
                     .foregroundStyle(Theme.secondaryText)
                     .padding(.horizontal, Theme.screenPadding)
             } else {
                 VStack(spacing: Theme.listGap) {
-                    ForEach(updates) { event in
+                    ForEach(updates.prefix(5)) { event in
                         NavigationLink(value: AppRoute.event(event.id)) {
-                            SearchResultRow(title: event.title)
+                            EventListCard(event: event)
                         }
                         .buttonStyle(.plain)
                     }

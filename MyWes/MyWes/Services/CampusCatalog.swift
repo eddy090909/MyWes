@@ -18,6 +18,8 @@ final class CampusCatalog {
     }
 
     private(set) var status: Status = .idle
+    /// Set when a refresh fails while older content is still on screen.
+    private(set) var refreshError: String?
     private(set) var organizations: [Organization] = []
     private(set) var events: [Event] = []
 
@@ -54,14 +56,14 @@ final class CampusCatalog {
 
     var eventFilterCategories: [String] {
         filterCategories(
-            preferred: ["All", "Social", "Academic", "Dining", "Community"],
+            preferred: ["All", "Social", "Academic", "Arts", "Athletics", "Dining", "Community"],
             values: events.map(\.category)
         )
     }
 
     var organizationFilterCategories: [String] {
         filterCategories(
-            preferred: ["All", "Governance", "Media", "Academic", "Community", "Social", "Campus Services"],
+            preferred: ["All", "Governance", "Media", "Academic", "Arts", "Athletics", "Community", "Social", "Campus Services"],
             values: organizations.map(\.category)
         )
     }
@@ -121,6 +123,7 @@ final class CampusCatalog {
         organizations = []
         events = []
         status = .idle
+        refreshError = nil
     }
 
     func usePreviewData(organizations: [Organization], events: [Event]) {
@@ -135,7 +138,10 @@ final class CampusCatalog {
             return
         }
 
-        status = .loading
+        // Keep showing what we have during a refresh; the spinner is only for
+        // the first load.
+        let hasContent = status == .loaded || status == .empty
+        if !hasContent { status = .loading }
         do {
             async let fetchedOrgs = organizationService.fetchOrganizations()
             async let fetchedEvents = eventService.fetchEvents()
@@ -143,12 +149,15 @@ final class CampusCatalog {
             guard !Task.isCancelled else { return }
             organizations = orgs
             events = evts
+            refreshError = nil
             status = orgs.isEmpty && evts.isEmpty ? .empty : .loaded
         } catch {
             guard !Task.isCancelled else { return }
-            organizations = []
-            events = []
-            status = .failed(AuthUserFacingError.message(for: error))
+            if hasContent {
+                refreshError = "Couldn’t refresh events. Showing what was loaded earlier."
+            } else {
+                status = .failed(AuthUserFacingError.message(for: error))
+            }
         }
     }
 

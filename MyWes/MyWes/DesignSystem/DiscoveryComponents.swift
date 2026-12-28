@@ -29,57 +29,49 @@ struct FilterChip: View {
     }
 }
 
-struct DiscoverLinkCard: View {
-    let title: String
-    let subtitle: String
+/// Rounded icon tile used to lead rows and link cards.
+struct IconTile: View {
+    let systemImage: String
+    var tint: Color = Theme.cardinal
+    var size: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.system(size: 20, weight: .heavy))
-                .foregroundStyle(.white)
-            Text(subtitle)
-                .font(Typography.bodySmall)
-                .foregroundStyle(Theme.discoverCardMuted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Theme.splashDark)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .combine)
+        Image(systemName: systemImage)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
-struct WeekEventRow: View {
-    let event: Event
+struct DiscoverLinkCard: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    var tint: Color = Theme.cardinal
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(spacing: 0) {
-                Text(event.monthLabel)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                Text(event.dayNumber)
-                    .font(.system(size: 15, weight: .heavy))
-                    .foregroundStyle(Theme.ink)
-            }
-            .frame(width: 44)
-
+        HStack(spacing: 14) {
+            IconTile(systemImage: systemImage, tint: tint, size: 48)
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.title)
-                    .font(.system(size: 13.5, weight: .bold))
+                Text(title)
+                    .font(Typography.sectionTitle)
                     .foregroundStyle(Theme.ink)
-                    .lineLimit(2)
-                Text("\(event.time) · \(event.location)")
-                    .font(Typography.caption)
+                Text(subtitle)
+                    .font(Typography.bodySmall)
                     .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
             }
-
             Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
         }
-        .padding(10)
+        .padding(14)
         .cardChrome()
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -87,26 +79,28 @@ struct EventListCard: View {
     let event: Event
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            eventPlaceholderColor(for: event.category)
-                .frame(height: 64)
+        HStack(alignment: .top, spacing: 12) {
+            EventDateTile(event: event, size: 48)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(event.title)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
-                Text("\(event.dateLabel) · \(event.time) · \(event.location)")
+                    .multilineTextAlignment(.leading)
+                Text("\(event.time) · \(event.location)")
                     .font(Typography.caption)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
+                EventCategoryTag(category: event.category)
+                    .padding(.top, 2)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 12)
+
+            Spacer(minLength: 0)
         }
+        .padding(12)
         .cardChrome()
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -155,25 +149,33 @@ struct OrganizationRow: View {
 
 struct SearchResultRow: View {
     let title: String
+    let subtitle: String
+    let systemImage: String
+    var tint: Color = Theme.cardinal
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.leading)
+        HStack(spacing: 12) {
+            IconTile(systemImage: systemImage, tint: tint, size: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(subtitle)
+                    .font(Typography.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.secondaryText)
         }
         .padding(12)
-        .background(Theme.background)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Theme.border, lineWidth: 1)
-        )
+        .cardChrome()
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
 }

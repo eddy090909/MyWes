@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 
 @main struct DatabaseCodingTests {
     static func main() throws {
@@ -33,6 +37,12 @@ import Darwin
             """)
             try require(row.orgId.uuidString.lowercased() == id)
         }
+        check("calendar event response") {
+            let row = try decode(EventRecord.self, """
+            {"id":"\(id)","org_id":"\(id)","title":"Hockey","category":"Athletics","description":"","location":"Rink","start_at":"2026-11-15T00:00:00Z","end_at":null,"is_all_day":true,"source_url":"https://events.wesleyan.edu/event/1","external_source":"wesleyan_calendar","external_id":"1","banner_url":null,"created_at":"2026-11-13T00:00:00Z"}
+            """)
+            try require(row.isAllDay && row.sourceUrl == "https://events.wesleyan.edu/event/1")
+        }
         check("organization response") {
             let row = try decode(OrganizationRecord.self, """
             {"id":"\(id)","name":"Test","category":"Social","description":"Details","member_count":12,"contact_email":"org@wesleyan.edu","instagram_handle":"test"}
@@ -43,6 +53,12 @@ import Darwin
             _ = try decode(CampusQuestion.self, """
             {"id":"\(id)","author_id":"\(id)","title":"Question","body":"Details","topic":"Dining","created_at":"2026-11-07T18:00:00Z"}
             """)
+        }
+        check("question list response with answer count") {
+            let row = try decode(CampusQuestion.self, """
+            {"id":"\(id)","author_id":"\(id)","title":"Question","body":"Details","topic":"Majors & careers","created_at":"2026-11-07T18:00:00Z","answers":[{"count":3}]}
+            """)
+            try require(row.answerCount == 3)
         }
         check("answer response") {
             _ = try decode(CampusAnswer.self, """

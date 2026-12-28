@@ -15,6 +15,9 @@ import Foundation
         assert(AuthFailureMessage.api(message: "Provider is not enabled", statusCode: 400).contains("isn't enabled"))
         assert(AuthFailureMessage.api(message: "rate limited", statusCode: 429).contains("Too many"))
         assert(AuthSetupError.secureStorageUnavailable.localizedDescription.contains("secure login storage"))
-        print("Auth failure checks passed: missing verifier, unrelated 400/403, domain gate, disabled provider, rate limiting, Keychain failure.")
+        // A refused login ends the session; connection or server trouble doesn't.
+        for status in [400, 401, 403] { assert(AuthSessionPolicy.rejectsSession(statusCode: status)) }
+        for status in [408, 429, 500, 502, 503] { assert(!AuthSessionPolicy.rejectsSession(statusCode: status)) }
+        print("Auth failure checks passed: session policy, missing verifier, unrelated 400/403, domain gate, disabled provider, rate limiting, Keychain failure.")
     }
 }

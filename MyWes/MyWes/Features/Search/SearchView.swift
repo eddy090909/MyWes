@@ -95,16 +95,28 @@ struct SearchView: View {
     @ViewBuilder
     private var searchResults: some View {
         if !hasQuery {
-            Text("Try “dining”, “internship”, or an org name.")
-                .font(Typography.bodySmall)
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Try one of these, or an organization’s name.")
+                    .font(Typography.bodySmall)
+                    .foregroundStyle(Theme.secondaryText)
+                HStack(spacing: 8) {
+                    ForEach(["Dining", "Internship", "Housing"], id: \.self) { suggestion in
+                        FilterChip(title: suggestion, isSelected: false) { query = suggestion }
+                    }
+                }
+            }
+            .padding(.top, 4)
         } else if hasResults {
             if !catalogMatches.events.isEmpty {
                 searchSection(title: "Events") {
                     ForEach(catalogMatches.events) { event in
                         NavigationLink(value: AppRoute.event(event.id)) {
-                            SearchResultRow(title: event.title)
+                            SearchResultRow(
+                                title: event.title,
+                                subtitle: "\(event.dateLabel) · \(event.location)",
+                                systemImage: EventCategoryStyle(event.category).symbol,
+                                tint: EventCategoryStyle(event.category).tint
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -115,7 +127,12 @@ struct SearchView: View {
                 searchSection(title: "Organizations") {
                     ForEach(catalogMatches.organizations) { organization in
                         NavigationLink(value: AppRoute.organization(organization.id)) {
-                            SearchResultRow(title: organization.name)
+                            SearchResultRow(
+                                title: organization.name,
+                                subtitle: organization.category,
+                                systemImage: "person.3.fill",
+                                tint: organizationPlaceholderColor(for: organization.category)
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -141,8 +158,8 @@ struct SearchView: View {
 
     private func searchSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 12, weight: .bold))
+            Text(title)
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(Theme.secondaryText)
             VStack(spacing: 8) {
                 content()
