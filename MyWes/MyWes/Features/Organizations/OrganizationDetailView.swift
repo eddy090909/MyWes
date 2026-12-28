@@ -8,7 +8,6 @@ import SwiftUI
 struct OrganizationDetailView: View {
     let orgID: UUID
     @Environment(AppSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
 
     private var organization: Organization? {
         session.catalog.organization(id: orgID)
@@ -59,7 +58,7 @@ struct OrganizationDetailView: View {
                                 .lineSpacing(4)
                                 .padding(.bottom, 18)
 
-                            Text("Upcoming Events")
+                            Text("Upcoming events")
                                 .font(Typography.sectionTitle)
                                 .foregroundStyle(Theme.ink)
                                 .padding(.bottom, 10)
@@ -73,17 +72,7 @@ struct OrganizationDetailView: View {
                                 VStack(spacing: 8) {
                                     ForEach(upcomingEvents) { event in
                                         NavigationLink(value: AppRoute.event(event.id)) {
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(event.title)
-                                                    .font(.system(size: 13.5, weight: .bold))
-                                                    .foregroundStyle(Theme.ink)
-                                                Text("\(event.dateLabel) · \(event.location)")
-                                                    .font(Typography.caption)
-                                                    .foregroundStyle(Theme.secondaryText)
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(12)
-                                            .cardChrome()
+                                            EventListCard(event: event)
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -98,6 +87,7 @@ struct OrganizationDetailView: View {
                     }
                 }
                 .background(Theme.background.ignoresSafeArea())
+                .ignoresSafeArea(edges: .top)
             } else {
                 CatalogItemStatusView(
                     catalog: session.catalog,
@@ -106,47 +96,31 @@ struct OrganizationDetailView: View {
                 )
             }
         }
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+        // The system back button keeps swipe-to-go-back working.
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     private func header(_ organization: Organization) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                organizationPlaceholderColor(for: organization.category)
-                    .frame(height: 120)
-
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Theme.ink)
-                        .frame(width: 34, height: 34)
-                        .background(.white.opacity(0.85))
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
-                .padding(.top, 16)
-                .padding(.leading, 16)
+        let tint = organizationPlaceholderColor(for: organization.category)
+        return LinearGradient(colors: [tint.opacity(0.18), tint.opacity(0.04)],
+                              startPoint: .topLeading, endPoint: .bottomTrailing)
+            .frame(height: 200)
+            .overlay(alignment: .bottomLeading) {
+                Text(String(organization.name.prefix(1)))
+                    .font(.system(size: 26, weight: .heavy))
+                    .foregroundStyle(tint)
+                    .frame(width: 68, height: 68)
+                    .background(tint.opacity(0.14))
+                    .background(Theme.background)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Theme.background, lineWidth: 4))
+                    .accessibilityHidden(true)
+                    .padding(.leading, 20)
+                    .offset(y: 34)
             }
-
-            Circle()
-                .fill(organizationPlaceholderColor(for: organization.category).opacity(0.25))
-                .frame(width: 64, height: 64)
-                .overlay(
-                    Text(String(organization.name.prefix(1)))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(Theme.ink)
-                )
-                .overlay(
-                    Circle().stroke(Theme.background, lineWidth: 4)
-                )
-                .padding(.leading, 20)
-                .offset(y: -32)
-                .padding(.bottom, -20)
-        }
+            .padding(.bottom, 46)
     }
 
     @ViewBuilder

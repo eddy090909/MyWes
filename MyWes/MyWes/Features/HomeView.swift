@@ -23,10 +23,16 @@ struct HomeView: View {
         }
     }
 
-    private var savedBannerText: String {
+    private var savedBannerTitle: String {
         let count = session.savedEventCount
-        let noun = count == 1 ? "event" : "events"
-        return "You have \(count) saved \(noun) — tap to view"
+        return "\(count) saved event\(count == 1 ? "" : "s")"
+    }
+
+    private var savedBannerDetail: String {
+        guard let next = session.catalog.upcomingEvents.first(where: { session.isSaved($0.id) }) else {
+            return "View your saved events"
+        }
+        return "Next: \(next.title) · \(next.dateLabel)"
     }
 
     var body: some View {
@@ -42,19 +48,30 @@ struct HomeView: View {
 
                 if session.savedEventCount > 0 {
                     NavigationLink(value: AppRoute.savedEvents) {
-                        Text(savedBannerText)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.cardinalPressed)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
-                            .background(Theme.savedBannerBackground)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                        HStack(spacing: 12) {
+                            IconTile(systemImage: "bookmark.fill", size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(savedBannerTitle)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(Theme.ink)
+                                Text(savedBannerDetail)
+                                    .font(Typography.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        .padding(12)
+                        .cardChrome()
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, Theme.screenPadding)
                     .padding(.top, 14)
-                    .accessibilityLabel(savedBannerText)
+                    .accessibilityElement(children: .combine)
                 }
 
                 upcomingEvents
@@ -97,10 +114,10 @@ struct HomeView: View {
             Spacer()
 
             NavigationLink(value: AppRoute.search) {
-                Text("Search")
+                Label("Search", systemImage: "magnifyingglass")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.ink.opacity(0.85))
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 14)
                     .frame(height: 36)
                     .background(Theme.background)
                     .clipShape(Capsule())

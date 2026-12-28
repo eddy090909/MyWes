@@ -12,6 +12,21 @@ struct SavedEventsView: View {
         session.catalog.savedEvents(ids: session.savedEventIDs)
     }
 
+    private var upcoming: [Event] {
+        let today = CampusTime.startOfToday()
+        return savedEvents.filter { $0.startAt >= today }.sorted { $0.startAt < $1.startAt }
+    }
+
+    private var past: [Event] {
+        let today = CampusTime.startOfToday()
+        return savedEvents.filter { $0.startAt < today }.sorted { $0.startAt > $1.startAt }
+    }
+
+    private func savedLink(_ event: Event) -> some View {
+        NavigationLink(value: AppRoute.event(event.id)) { EventListCard(event: event) }
+            .buttonStyle(.plain)
+    }
+
     var body: some View {
         ScrollView {
             CatalogStatusView(catalog: session.catalog, overlayPadding: 0) {
@@ -20,25 +35,20 @@ struct SavedEventsView: View {
                         EngagementErrorCaption()
                     }
 
-                    ForEach(savedEvents) { event in
-                        NavigationLink(value: AppRoute.event(event.id)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(event.title)
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(Theme.ink)
-                                Text("\(event.dateLabel) · \(event.location)")
-                                    .font(Typography.caption)
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
+                    ForEach(upcoming) { event in savedLink(event) }
+
+                    if !past.isEmpty {
+                        Text("Past")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Theme.secondaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .cardChrome()
-                        }
-                        .buttonStyle(.plain)
+                            .padding(.top, 8)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(past) { event in savedLink(event).opacity(0.6) }
                     }
 
                     if savedEvents.isEmpty {
-                        EmptyStateText(message: "No saved events yet.")
+                        EmptyStateText(message: "No saved events yet. Tap Save event on any event to keep it here.")
                     }
                 }
             }

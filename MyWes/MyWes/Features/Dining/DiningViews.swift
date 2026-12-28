@@ -16,7 +16,7 @@ struct DiningView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Campus dining").font(Typography.headlineLarge)
-                Text("Hours are Eastern Time. Bon Appétit menus come from Bon Appétit; independent spots set their own menus, prices, and hours.")
+                Text("All hours are Eastern Time.")
                     .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
                 if let error = session.community.diningError {
                     CampusRetry(message: error) { await session.community.refresh(force: true) }
@@ -31,9 +31,13 @@ struct DiningView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if !venues.isEmpty {
                             HStack(spacing: 8) {
-                                SelectionChip(title: "All locations", isSelected: !showOpenOnly) { showOpenOnly = false }
-                                SelectionChip(title: "Open now", isSelected: showOpenOnly) { showOpenOnly = true }
+                                FilterChip(title: "All locations", isSelected: !showOpenOnly) { showOpenOnly = false }
+                                FilterChip(title: "Open now", isSelected: showOpenOnly) { showOpenOnly = true }
                             }
+                        }
+                        let unconfirmed = venues.filter { $0.hoursPublished && !$0.hasCurrentSchedule(at: context.date) }
+                        if !unconfirmed.isEmpty {
+                            unconfirmedHoursNotice(count: unconfirmed.count, total: venues.count)
                         }
                         if showOpenOnly && visible.isEmpty && !venues.isEmpty {
                             Text("Nothing is scheduled to be open right now.")
@@ -64,6 +68,28 @@ struct DiningView: View {
         .task { await session.community.refresh() }
         .refreshable { await session.community.refresh(force: true) }
     }
+
+    /// Shown once at the top when saved hours are out of date (break, new term).
+    private func unconfirmedHoursNotice(count: Int, total: Int) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            IconTile(systemImage: "calendar.badge.exclamationmark", tint: Theme.blueAccent, size: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Check hours before you go")
+                    .font(Typography.bodyEmphasized).foregroundStyle(Theme.ink)
+                Text("MyWes doesn’t have confirmed hours today for \(count) of \(total) locations. Campus may be on break.")
+                    .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
+                Link("See official hours", destination: Self.officialHoursURL)
+                    .font(Typography.label).foregroundStyle(Theme.cardinal)
+                    .padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(Theme.blueAccent.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+
+    private static let officialHoursURL = URL(string: "https://www.wesleyan.edu/dining/Hours%20of%20Operation.html")!
 }
 
 // MARK: - Venue card
@@ -110,7 +136,7 @@ struct DiningVenueCard: View {
                     }
                 }
             } else {
-                Text("Schedule needs updating. Check official hours.")
+                Text("Today’s hours aren’t confirmed.")
                     .font(Typography.bodySmall).foregroundStyle(Theme.secondaryText)
             }
 
@@ -193,15 +219,16 @@ struct DiningVenueCard: View {
 
     @ViewBuilder private var statusPill: some View {
         if let open = venue.scheduledOpen(at: date) {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(open ? "Open" : "Closed")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(open ? Theme.success : Theme.secondaryText)
-                if let detail = venue.statusDetail(at: date), detail != "Open now" {
-                    Text(detail).font(Typography.caption).foregroundStyle(Theme.secondaryText)
-                }
-            }
-            .accessibilityElement(children: .combine)
+            let tint = open ? Theme.success : Theme.secondaryText
+            Text(venue.statusDetail(at: date) ?? (open ? "Open now" : "Closed"))
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(tint.opacity(0.10))
+                .clipShape(Capsule())
+                .fixedSize()
         }
     }
 
