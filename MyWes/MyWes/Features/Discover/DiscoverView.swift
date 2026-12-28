@@ -8,6 +8,12 @@ import SwiftUI
 struct DiscoverView: View {
     @Environment(AppSession.self) private var session
 
+    /// This week's events from today on; ones that already happened are dropped.
+    private var weekEvents: [Event] {
+        let today = CampusTime.startOfToday()
+        return session.catalog.discoverWeekEvents.filter { $0.startAt >= today }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -38,7 +44,8 @@ struct DiscoverView: View {
                 NavigationLink(value: AppRoute.events) {
                     DiscoverLinkCard(
                         title: "Events",
-                        subtitle: "\(session.catalog.upcomingEvents.count) upcoming across campus"
+                        subtitle: "\(session.catalog.upcomingEvents.count) upcoming across campus",
+                        systemImage: "calendar"
                     )
                 }
                 .buttonStyle(.plain)
@@ -46,7 +53,9 @@ struct DiscoverView: View {
                 NavigationLink(value: AppRoute.organizations) {
                     DiscoverLinkCard(
                         title: "Organizations",
-                        subtitle: "\(session.catalog.organizations.count) clubs and student groups"
+                        subtitle: "\(session.catalog.organizations.count) clubs and student groups",
+                        systemImage: "person.3.fill",
+                        tint: Theme.blueAccent
                     )
                 }
                 .buttonStyle(.plain)
@@ -54,19 +63,19 @@ struct DiscoverView: View {
             .padding(.horizontal, Theme.screenPadding)
 
             Text("Happening this week")
-                .font(.system(size: 16, weight: .heavy))
+                .font(Typography.sectionTitle)
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, Theme.screenPadding)
                 .padding(.top, 24)
                 .padding(.bottom, 10)
 
             VStack(spacing: Theme.listGap) {
-                if session.catalog.discoverWeekEvents.isEmpty {
-                    EmptyStateText(message: "Nothing happening this week.")
+                if weekEvents.isEmpty {
+                    EmptyStateText(message: "Nothing else happening this week.")
                 } else {
-                    ForEach(session.catalog.discoverWeekEvents) { event in
+                    ForEach(weekEvents) { event in
                         NavigationLink(value: AppRoute.event(event.id)) {
-                            WeekEventRow(event: event)
+                            EventListCard(event: event)
                         }
                         .buttonStyle(.plain)
                     }

@@ -18,6 +18,7 @@ enum CampusTime {
     static let time: DateFormatter = formatter("h:mm a")
     static let month: DateFormatter = formatter("MMM")
     static let day: DateFormatter = formatter("d")
+    static let longDay: DateFormatter = formatter("EEEE, MMMM d")
 
     static func date(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
         var components = DateComponents()
@@ -35,6 +36,16 @@ enum CampusTime {
 
     static func startOfToday(now: Date = Date()) -> Date {
         calendar.startOfDay(for: now)
+    }
+
+    /// "Today", "Tomorrow", or "Thursday, January 28" in campus time.
+    static func dayTitle(_ date: Date, now: Date = Date()) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
+        switch days {
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        default: return longDay.string(from: date)
+        }
     }
 
     private static func formatter(_ format: String) -> DateFormatter {

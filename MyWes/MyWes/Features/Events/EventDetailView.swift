@@ -8,7 +8,6 @@ import SwiftUI
 struct EventDetailView: View {
     let eventID: UUID
     @Environment(AppSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
 
     private var event: Event? {
         session.catalog.event(id: eventID)
@@ -82,6 +81,7 @@ struct EventDetailView: View {
                     }
                 }
                 .background(Theme.background.ignoresSafeArea())
+                .ignoresSafeArea(edges: .top)
             } else {
                 CatalogItemStatusView(
                     catalog: session.catalog,
@@ -90,16 +90,17 @@ struct EventDetailView: View {
                 )
             }
         }
-        .navigationBarBackButtonHidden(true)
-        .toolbar(.hidden, for: .navigationBar)
+        // The system back button keeps swipe-to-go-back working.
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
     }
 
     private func header(_ event: Event) -> some View {
-        ZStack(alignment: .topLeading) {
-            let style = EventCategoryStyle(event.category)
-            LinearGradient(colors: [style.tint.opacity(0.18), style.tint.opacity(0.04)],
+        let style = EventCategoryStyle(event.category)
+        return LinearGradient(colors: [style.tint.opacity(0.18), style.tint.opacity(0.04)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-                .frame(height: 150)
+                .frame(height: 230)
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: style.symbol)
                         .font(.system(size: 64, weight: .semibold))
@@ -116,22 +117,6 @@ struct EventDetailView: View {
                     .padding(.leading, 20)
                     .padding(.bottom, 14)
                 }
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 34, height: 34)
-                    .background(.white.opacity(0.85))
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-            .padding(.top, 16)
-            .padding(.leading, 16)
-        }
     }
 
     private func metaRow(systemImage: String, text: String) -> some View {
@@ -150,7 +135,7 @@ struct EventDetailView: View {
         Button {
             session.toggleSaveEvent(eventID)
         } label: {
-            Text(isSaved ? "Saved" : "Save")
+            Label(isSaved ? "Saved" : "Save event", systemImage: isSaved ? "bookmark.fill" : "bookmark")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(isSaved ? Theme.ink : .white)
                 .frame(maxWidth: .infinity)
