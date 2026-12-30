@@ -8,13 +8,19 @@ Campus life, connected—from dining and events to resources and advice.
 
 **Swift · SwiftUI · Supabase · PostgreSQL · Google OAuth**
 
-[Product vision](#product-vision) · [Engineering](#engineering) · [Project status](#project-status) · [Run locally](#run-locally)
+[Screenshots](#screenshots) · [Product vision](#product-vision) · [Engineering](#engineering) · [Project status](#project-status) · [Run locally](#run-locally)
 
 </div>
 
 ---
 
 **MyWes** is an iOS campus app that brings dining menus and hours, campus events, and student organizations into one place. Its community forum, **AskWes**, lets students ask questions about choosing a major, planning their future, and navigating life at Wesleyan while sharing advice and experiences.
+
+## Screenshots
+
+| Home | Dining | Events |
+| :---: | :---: | :---: |
+| ![MyWes Home screen with upcoming events, dining hours, and AskWes](docs/screenshots/home.png) | ![Usdan Marketplace brunch menu](docs/screenshots/dining.png) | ![FluteFest Concert event page](docs/screenshots/event.png) |
 
 ## Product vision
 
